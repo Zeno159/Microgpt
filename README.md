@@ -40,7 +40,7 @@ Source: [training notebook](data_preparation_and_baseline_training.ipynb) and [e
 
 ### Learning dynamics
 
-![Training and development loss curves](assets/loss_curves.png)
+![Training and development loss curves](loss_curves.png)
 
 | Update | Training NLL (interval mean) | Development NLL (fixed subset) |
 | ---: | ---: | ---: |
@@ -68,7 +68,7 @@ Eager attention versus PyTorch scaled dot-product attention (SDPA), same model, 
 
 At 448 prompt tokens, SDPA delivered approximately **1.26× prefill throughput and 1.25× generation throughput**, with reported peak GPU allocation of 301 MiB versus 305 MiB. These are workload-specific measurements, not universal speedups or proof of a particular fused kernel being selected. On CPU (FP32) the gain was not consistent: SDPA was slower for 64-token prefill and slightly slower for generation at 448 tokens.
 
-![Prefill and generation throughput, eager vs SDPA, on CPU and Tesla T4](assets/attention_speed.png)
+![Prefill and generation throughput, eager vs SDPA, on CPU and Tesla T4](attention_speed.png)
 
 ### Generation example
 
