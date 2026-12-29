@@ -1,0 +1,15 @@
+{
+  "source": {
+    "name": "roneneldan/TinyStories",
+    "file": "TinyStoriesV2-GPT4-train.txt",
+    "revision": "f54c09fd23315a6f9c86f9dc80f725de7d8f9c64",
+    "bytes": "0-125829119",
+    "sha256": "bf460add7aa4c2be91965d74a9da8eaf0dffaf63a663d2fd73fe139636579aaf",
+    "licence": "CDLA-Sharing-1.0"
+  },
+  "split_hashes": {
+    "train": "800ce1cbbe083bbb21c5eb2a9840d5619afe3acf57055473a8d2d6450ebaaaca",
+    "dev": "e127e0328d93ee32daf43fcafa14f58453723d2e88903c13279868f926a0d76b",
+    "test": "82ad23c8ca112321c95fd90e341c7cfb9157acf51656152eb3fdb08fc0ff95c4"
+  }
+}
