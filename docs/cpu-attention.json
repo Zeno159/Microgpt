@@ -1,0 +1,114 @@
+[
+  {
+    "precision": "fp32",
+    "length": 64,
+    "backend": "eager",
+    "atol": 0.002,
+    "rtol": 0.0001,
+    "max_abs": {
+      "logits": 0.0,
+      "chunk": 1.33514404296875e-05,
+      "decode": 1.621246337890625e-05,
+      "causal": 0.0
+    },
+    "passed": true
+  },
+  {
+    "precision": "fp32",
+    "length": 64,
+    "backend": "sdpa",
+    "atol": 0.002,
+    "rtol": 0.0001,
+    "max_abs": {
+      "logits": 1.33514404296875e-05,
+      "chunk": 1.430511474609375e-05,
+      "decode": 1.430511474609375e-05,
+      "causal": 0.0
+    },
+    "passed": true
+  },
+  {
+    "precision": "fp32",
+    "length": 128,
+    "backend": "eager",
+    "atol": 0.002,
+    "rtol": 0.0001,
+    "max_abs": {
+      "logits": 0.0,
+      "chunk": 1.049041748046875e-05,
+      "decode": 1.049041748046875e-05,
+      "causal": 0.0
+    },
+    "passed": true
+  },
+  {
+    "precision": "fp32",
+    "length": 128,
+    "backend": "sdpa",
+    "atol": 0.002,
+    "rtol": 0.0001,
+    "max_abs": {
+      "logits": 1.430511474609375e-05,
+      "chunk": 1.1444091796875e-05,
+      "decode": 1.239776611328125e-05,
+      "causal": 0.0
+    },
+    "passed": true
+  },
+  {
+    "precision": "fp32",
+    "length": 256,
+    "backend": "eager",
+    "atol": 0.002,
+    "rtol": 0.0001,
+    "max_abs": {
+      "logits": 0.0,
+      "chunk": 1.71661376953125e-05,
+      "decode": 1.33514404296875e-05,
+      "causal": 0.0
+    },
+    "passed": true
+  },
+  {
+    "precision": "fp32",
+    "length": 256,
+    "backend": "sdpa",
+    "atol": 0.002,
+    "rtol": 0.0001,
+    "max_abs": {
+      "logits": 1.621246337890625e-05,
+      "chunk": 1.430511474609375e-05,
+      "decode": 1.33514404296875e-05,
+      "causal": 0.0
+    },
+    "passed": true
+  },
+  {
+    "precision": "fp32",
+    "length": 448,
+    "backend": "eager",
+    "atol": 0.002,
+    "rtol": 0.0001,
+    "max_abs": {
+      "logits": 0.0,
+      "chunk": 1.2874603271484375e-05,
+      "decode": 1.1444091796875e-05,
+      "causal": 0.0
+    },
+    "passed": true
+  },
+  {
+    "precision": "fp32",
+    "length": 448,
+    "backend": "sdpa",
+    "atol": 0.002,
+    "rtol": 0.0001,
+    "max_abs": {
+      "logits": 1.9073486328125e-05,
+      "chunk": 1.3828277587890625e-05,
+      "decode": 1.239776611328125e-05,
+      "causal": 0.0
+    },
+    "passed": true
+  }
+]

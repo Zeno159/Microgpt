@@ -1,0 +1,37 @@
+{
+  "split_sha256": {
+    "train": "800ce1cbbe083bbb21c5eb2a9840d5619afe3acf57055473a8d2d6450ebaaaca",
+    "dev": "e127e0328d93ee32daf43fcafa14f58453723d2e88903c13279868f926a0d76b",
+    "test": "82ad23c8ca112321c95fd90e341c7cfb9157acf51656152eb3fdb08fc0ff95c4"
+  },
+  "original_nll_evaluations": 1,
+  "task09_local_attempts": 1,
+  "environment": {
+    "python": "3.12.16",
+    "pytorch": "2.14.1+cpu",
+    "cuda_build": null,
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "cpu_threads": 4,
+    "cuda_available": false
+  },
+  "device": "cpu",
+  "model_sha256": "49d6980f82b1f1b83b9e504f45df2984dbcea590be84dc6107f56c0d818ad8a0",
+  "tolerance": 0.001,
+  "dev": {
+    "nll": 1.6003048131382327,
+    "perplexity": 4.9545424038712635,
+    "unigram_nll": 5.884793171472088,
+    "targets": 613376,
+    "difference": -5.880858942042266e-07,
+    "target_sha256": "b86ef11c011d854e24d7bf24457ca44185e100b59935be3d75c5b372f23932b2"
+  },
+  "test": {
+    "nll": 1.6044695741039212,
+    "perplexity": 4.975219917240011,
+    "unigram_nll": 5.890076995178319,
+    "targets": 604160,
+    "difference": -5.758414833856307e-07,
+    "target_sha256": "587fe41a9e9012cc049f8e8b18a3a3e24b1ab701e03d4663c19d573d070a05ca"
+  },
+  "passed": true
+}

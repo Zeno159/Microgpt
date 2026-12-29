@@ -1,0 +1,11 @@
+__pycache__/
+.pytest_cache/
+.venv*/
+.ipynb_checkpoints/
+artifacts/
+runs/
+microgpt_baseline/
+*.pt
+*.bin
+*.zip
+.env

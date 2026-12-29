@@ -1,3 +1,4 @@
+import tempfile
 import hashlib, json, math, os, platform, random, time
 from pathlib import Path
 
@@ -24,12 +25,23 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-def save_json(path, value):
+def atomic_write(path, writer):
+    """One writer per path. Use local storage for atomic replacement."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps(value, indent=2))
-    os.replace(temporary, path)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            writer(f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+
+def save_json(path, value):
+    atomic_write(path, lambda f: f.write(json.dumps(value, indent=2, allow_nan=False).encode()))
 
 
 def load_json(path):
@@ -37,11 +49,7 @@ def load_json(path):
 
 
 def save_torch(path, value):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    torch.save(value, temporary)
-    os.replace(temporary, path)
+    atomic_write(path, lambda f: torch.save(value, f))
 
 
 def write_stage(run_dir, name, files, extra=None):
@@ -233,12 +241,26 @@ class TokenSampler:
         return {"epoch": self.epoch, "cursor": self.cursor}
 
     def load_state_dict(self, state):
+        require(state["epoch"] >= 0 and 0 <= state["cursor"] <= self.blocks, "invalid sampler state")
         self.epoch, self.cursor = state["epoch"], state["cursor"]
+        self._order_epoch, self._order = None, None
+
+
+def runtime_signature(device):
+    return {**environment_info(), "device": str(device), "numpy": np.__version__,
+            "pytorch": str(torch.__version__), "default_dtype": str(torch.get_default_dtype()),
+            "deterministic": torch.are_deterministic_algorithms_enabled(),
+            "warn_only": torch.is_deterministic_algorithms_warn_only_enabled(),
+            "cudnn_deterministic": torch.backends.cudnn.deterministic,
+            "cudnn_benchmark": torch.backends.cudnn.benchmark,
+            "tf32": torch.backends.cuda.matmul.allow_tf32,
+            "cublas_workspace": os.environ.get("CUBLAS_WORKSPACE_CONFIG"),
+            "cuda_devices": torch.cuda.device_count() if device.type == "cuda" else 0}
 
 
 class Trainer:
     def __init__(self, model, tokens, settings, device):
-        self.model, self.settings, self.device = model.to(device), dict(settings), torch.device(device)
+        self.model, self.settings, self.device = model.to(device=device, dtype=torch.float32), dict(settings), torch.device(device)
         random.seed(settings["seed"])
         torch.manual_seed(settings["seed"])
         decay = [p for p in model.parameters() if p.dim() >= 2]
@@ -247,7 +269,21 @@ class Trainer:
         self.use_scaler = settings["precision"] == "fp16" and self.device.type == "cuda"
         self.scaler = torch.amp.GradScaler("cuda", enabled=self.use_scaler)
         self.sampler = TokenSampler(tokens, model.config["block_size"], settings["batch_size"], settings["seed"])
-        self.step_number = 0
+        # Preserve the original LR clock and budget based on attempted batches.
+        self.step_number = self.successful_updates = self.skipped_updates = self.tokens_seen = 0
+        self.history = []
+        self.data_sha256 = hashlib.sha256(tokens.detach().cpu().contiguous().numpy()).hexdigest()
+        self.optimizer.register_step_post_hook(self._updated)
+
+    def _updated(self, optimizer, args, kwargs):
+        # Standard AdamW only runs this hook when GradScaler lets the step execute.
+        self.successful_updates += 1
+
+    def contract(self):
+        return {"config": self.model.config, "settings": self.settings,
+                "attention": [b.attention.implementation for b in self.model.blocks],
+                "runtime": runtime_signature(self.device), "code": sha256_file(__file__),
+                "data": self.data_sha256, "lr_clock": "attempted_batches"}
 
     def learning_rate(self, step):
         s = self.settings
@@ -274,18 +310,34 @@ class Trainer:
         self.scaler.unscale_(self.optimizer)
         norm = torch.nn.utils.clip_grad_norm_(self.model.parameters(), self.settings["clip"])
         require(self.use_scaler or bool(torch.isfinite(norm)), f"gradient norm is not finite at step {self.step_number}")
+        before, scale = self.successful_updates, self.scaler.get_scale()
         self.scaler.step(self.optimizer)
         self.scaler.update()
         self.step_number += 1
-        return loss.item()
+        self.optimizer.zero_grad(set_to_none=True)
+        skipped = before == self.successful_updates
+        self.skipped_updates += int(skipped)
+        self.tokens_seen += y.numel()
+        self.history.append(dict(attempt=self.step_number, successful=self.successful_updates,
+                                 skipped=self.skipped_updates, skipped_this_step=skipped,
+                                 tokens_seen=self.tokens_seen, loss=loss.item(), scale_before=scale,
+                                 scale_after=self.scaler.get_scale(), lr=self.optimizer.param_groups[0]["lr"]))
+        return self.history[-1]["loss"]
 
     def state_dict(self, identity):
-        state = {"identity": identity, "model": self.model.state_dict(), "optimizer": self.optimizer.state_dict(), "scaler": self.scaler.state_dict(), "sampler": self.sampler.state_dict(), "step": self.step_number, "python_rng": random.getstate(), "torch_rng": torch.get_rng_state()}
+        state = {"format_version": 2, "contract": self.contract(), "history": list(self.history),
+                 "successful_updates": self.successful_updates, "skipped_updates": self.skipped_updates,
+                 "tokens_seen": self.tokens_seen, "identity": identity, "model": self.model.state_dict(), "optimizer": self.optimizer.state_dict(), "scaler": self.scaler.state_dict(), "sampler": self.sampler.state_dict(), "step": self.step_number, "python_rng": random.getstate(), "torch_rng": torch.get_rng_state()}
         if self.device.type == "cuda":
             state["cuda_rng"] = torch.cuda.get_rng_state_all()
         return state
 
     def load_state_dict(self, state, identity):
+        require(state.get("format_version") == 2, "legacy optimizer checkpoint: resume with original code")
+        for key, expected in self.contract().items():
+            require(state["contract"][key] == expected, f"resume mismatch in {key}")
+        require(state["step"] == state["successful_updates"] + state["skipped_updates"] == len(state["history"]),
+                "invalid checkpoint counters")
         require(state["identity"] == identity, "checkpoint belongs to a different config, data set or code version. Use a new RUN_DIR.")
         self.model.load_state_dict(state["model"])
         self.optimizer.load_state_dict(state["optimizer"])
@@ -293,6 +345,8 @@ class Trainer:
             self.scaler.load_state_dict(state["scaler"])
         self.sampler.load_state_dict(state["sampler"])
         self.step_number = state["step"]
+        self.successful_updates, self.skipped_updates = state["successful_updates"], state["skipped_updates"]
+        self.tokens_seen, self.history = state["tokens_seen"], list(state["history"])
         random.setstate(state["python_rng"])
         torch.set_rng_state(state["torch_rng"])
         if self.device.type == "cuda":

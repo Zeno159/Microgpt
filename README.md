@@ -26,7 +26,7 @@ Recorded notebook runs on a single NVIDIA Tesla T4 (14.56 GiB VRAM):
 | :--- | ---: |
 | Trainable model parameters | **11,015,040** |
 | Training split tokens (before repeated training passes) | 29,966,329 |
-| Optimizer updates | 1,525 |
+| Attempted training batches | 1,525 |
 | Training token positions processed (steps × batch × context) | 99,942,400 |
 | Development NLL | 1.6003 |
 | Held-out test NLL | **1.6045** |
@@ -36,13 +36,13 @@ Recorded notebook runs on a single NVIDIA Tesla T4 (14.56 GiB VRAM):
 | Peak pilot training throughput | 98,106 tokens/s |
 | SDPA generation throughput, 448-token prompt | 140.7 tokens/s |
 
-Source: [training notebook](data_preparation_and_baseline_training.ipynb) and [evaluation notebook](evaluation_and_release_evidence.ipynb). NLL is in nats per BPE token; perplexity is exp(NLL). Results are saved execution outputs, not independently replicated measurements. Training token positions include repeated exposure to the corpus.
+Source: [training notebook](data_preparation_and_baseline_training.ipynb) and [evaluation notebook](evaluation_and_release_evidence.ipynb). NLL is in nats per BPE token; perplexity is exp(NLL). Results are saved execution outputs, not independently replicated measurements. Training token positions include repeated exposure to the corpus. The original FP16 trainer counted attempted batches. The number of successful updates in that run is unknown because overflow skips were not logged separately.
 
 ### Learning dynamics
 
 ![Training and development loss curves](loss_curves.png)
 
-| Update | Training NLL (interval mean) | Development NLL (fixed subset) |
+| Attempted batch | Training NLL (interval mean) | Development NLL (fixed subset) |
 | ---: | ---: | ---: |
 | 200 | 4.891 | 2.980 |
 | 400 | 2.468 | 2.147 |
@@ -53,7 +53,7 @@ Source: [training notebook](data_preparation_and_baseline_training.ipynb) and [e
 | 1,400 | 1.567 | 1.608 |
 | 1,525 | 1.523 | 1.600 |
 
-The held-out unigram reference achieved test NLL 5.8900 versus microGPT's 1.6045. This establishes improvement over token-frequency prediction, not superiority over other Transformers. The final test split was evaluated once according to the recorded run.
+The original unigram reference reported test NLL 5.8900 using the full stream. It included the initial token and short tail excluded from the Transformer score. Task 09 aligns both predictors on 604,160 targets. The [Task 09 CPU replay](docs/cpu-evaluation.json) measured **1.604470** for microGPT and **5.890077** for the aligned unigram. The v0.1 run recorded one test NLL evaluation. Subsequent reproduction runs are separate evaluations.
 
 ### Attention efficiency
 
@@ -66,7 +66,7 @@ Eager attention versus PyTorch scaled dot-product attention (SDPA), same model, 
 | 256 | 28,109 | 35,123 | 111.4 | 138.4 |
 | 448 | 49,174 | 61,786 | 112.8 | 140.7 |
 
-At 448 prompt tokens, SDPA delivered approximately **1.26× prefill throughput and 1.25× generation throughput**, with reported peak GPU allocation of 301 MiB versus 305 MiB. These are workload-specific measurements, not universal speedups or proof of a particular fused kernel being selected. On CPU (FP32) the gain was not consistent: SDPA was slower for 64-token prefill and slightly slower for generation at 448 tokens.
+At 448 prompt tokens, SDPA delivered approximately **1.26× prefill throughput and 1.25× generation throughput**, with notebook-wide peak GPU allocations of 301 MiB versus 305 MiB. These peaks include both resident models and earlier tensors. Use the Task 09 measurements for single-model memory. These are workload-specific measurements, not universal speedups or proof of a particular fused kernel being selected. On CPU (FP32) the gain was not consistent: SDPA was slower for 64-token prefill and slightly slower for generation at 448 tokens.
 
 ![Prefill and generation throughput, eager vs SDPA, on CPU and Tesla T4](attention_speed.png)
 
@@ -142,6 +142,21 @@ The training engine saves model and optimizer state, precision scaler, sampler s
 
 ## Reproduce
 
+**[Open Task 09 in Colab](https://colab.research.google.com/github/Zeno159/Microgpt/blob/codex/task09-verification/09_verification_and_reproducibility.ipynb)** · [Command guide](TASK09.md) · [Decision log](DECISIONS.md) · [Model card](MODEL_CARD.md)
+
+Select a T4 and run the notebook from top to bottom. It uses the public checkpoint, verifies the token files and records a short resume experiment plus isolated benchmarks. It saves the reports and plots under `MyDrive/microgpt_task09`. You can use this workflow without repeating training.
+
+For CPU sampling after [installing the dependencies](TASK09.md), run
+
+```bash
+python task09.py fetch
+python task09.py sample --prompt "Once upon a time" --tokens 64
+```
+
+### Historical notebook runs
+
+Lessons 06–08 preserve v0.1 and its recorded results. Run them in a separate directory if revisiting the original experiment. Lesson 06 writes its old copy of `microgpt.py` into the working directory. Task 09 imports the current root module in a fresh checkout.
+
 Clone the repository or open the notebooks directly in Google Colab:
 
 ```bash
@@ -171,7 +186,7 @@ Run stages 06–08 sequentially using the same persistent run directory. Enable 
 
 Recorded environment: Python 3.13.18, PyTorch 2.14.1+cu130, CUDA build 13.0, Tesla T4. The notebooks generate `microgpt.py` and persist artifacts under Google Drive's `microgpt_baseline` directory. A dependency warning was recorded for tokenizers 0.22.2 versus the preinstalled Transformers package; use an isolated compatible environment and verify dependencies before reproduction. The recorded stages nevertheless completed.
 
-Stage 08 exports a model card and a 39.3 MiB evidence archive in the run directory. The archive, including the final weights and tokenizer, is attached to the [v0.1-baseline release](https://github.com/Zeno159/Microgpt/releases/tag/v0.1-baseline). A clean-environment reproduction remains pending.
+Stage 08 exports a model card and a 39.3 MiB evidence archive in the run directory. The archive, including the final weights and tokenizer, is attached to the [v0.1-baseline release](https://github.com/Zeno159/Microgpt/releases/tag/v0.1-baseline). Task 09 separates inference, dataset reconstruction and evaluation from training reproduction.
 
 ## Research roadmap
 
@@ -213,7 +228,7 @@ Research claims require prior-art review, strong baselines, matched budgets, hel
 - One recorded training seed on a single synthetic English corpus; no broad generalization claim.
 - The current 512-token model is not instruction-tuned or safety-trained and has not been evaluated for coding or mentoring.
 - Performance measurements are specific to the recorded configuration and hardware.
-- Independent clean-environment replication, isolated architecture ablations and the two research studies remain pending.
+- Independent full training replication, isolated architecture ablations and the two research studies remain pending.
 
 The experimental baseline has recorded training and evaluation evidence. The full research v1 release is not yet established. No repository license is asserted here.
 
